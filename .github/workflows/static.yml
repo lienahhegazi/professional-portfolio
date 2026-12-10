@@ -1,0 +1,45 @@
+name: Publish approved portfolio RC1
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: portfolio-pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and unpack only the approved release
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path, PurePosixPath
+          from hashlib import sha256
+          from zipfile import ZipFile
+          a = Path('Lienah-Higazi-Professional-Portfolio-v2-RC1-Publish (1).zip')
+          assert sha256(a.read_bytes()).hexdigest() == 'd98e3ccb9d19b414d4c4714b873461cf36881a9e456325c6a0fcbc5a58958e1c', 'Release does not match the approved ZIP'
+          with ZipFile(a) as z:
+              names = z.namelist()
+              assert len(names) == len(set(names)) == 87
+              assert {'.nojekyll', 'index.html', 'cv.html'}.issubset(names)
+              assert all(not PurePosixPath(n).is_absolute() and '..' not in PurePosixPath(n).parts for n in names)
+              assert not any('handbook' in n.lower() or 'preflight' in n.lower() for n in names)
+              z.extractall('site')
+          PY
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - name: Deploy the verified artifact
+        id: deployment
+        uses: actions/deploy-pages@v4
